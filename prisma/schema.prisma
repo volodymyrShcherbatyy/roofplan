@@ -24,6 +24,14 @@ enum MaterialCalculationType {
   MODULE_BASED
 }
 
+enum CalculationStatus {
+  DRAFT
+  READY_TO_CALCULATE
+  CALCULATED
+  OUTDATED
+  ERROR
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -34,6 +42,7 @@ model User {
   updatedAt    DateTime @updatedAt
 
   materials UserMaterial[]
+  projects  Project[]
 }
 
 model MaterialTemplate {
@@ -69,4 +78,23 @@ model UserMaterial {
   @@unique([ownerId, normalizedName])
   @@index([ownerId])
   @@index([templateId])
+}
+
+model Project {
+  id                   String            @id @default(cuid())
+  ownerId              String
+  name                 String
+  description          String?
+  address              String?
+  priceUnitLabel       String?
+  sourceUserMaterialId String?
+  mainMaterialSnapshotId String?
+  calculationStatus    CalculationStatus @default(DRAFT)
+  lastCalculatedAt     DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
 }
