@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
 import { LogoutButton } from "./LogoutButton";
+import Link from "next/link";
 
 export default async function DashboardPage() {
   const session = await getServerSession(authOptions);
@@ -47,6 +48,20 @@ export default async function DashboardPage() {
         <p className="text-gray-600">
           Project list will be added in the next stages.
         </p>
+      </section>
+
+      <section className="rounded border p-4">
+        <h2 className="mb-2 text-xl font-semibold">Materials</h2>
+        <p className="mb-4 text-gray-600">
+          Manage your roof material library.
+        </p>
+
+        <Link
+          href="/dashboard/materials"
+          className="inline-flex rounded bg-black px-4 py-2 text-white"
+        >
+          Open materials
+        </Link>
       </section>
     </main>
   );

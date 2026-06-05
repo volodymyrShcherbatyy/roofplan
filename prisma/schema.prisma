@@ -13,6 +13,17 @@ enum UserPlan {
   ADMIN
 }
 
+enum MaterialType {
+  METAL_TILE
+  CERAMIC_TILE
+}
+
+enum MaterialCalculationType {
+  AREA_BASED
+  SHEET_BASED
+  MODULE_BASED
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
@@ -21,4 +32,41 @@ model User {
   plan         UserPlan @default(FREE)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  materials UserMaterial[]
+}
+
+model MaterialTemplate {
+  id                       String                  @id @default(cuid())
+  type                     MaterialType            @unique
+  name                     String
+  calculationType          MaterialCalculationType
+  defaultParameters        Json
+  allowSheetLengthEditing  Boolean                 @default(true)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  materials UserMaterial[]
+}
+
+model UserMaterial {
+  id                      String           @id @default(cuid())
+  ownerId                 String
+  templateId              String
+  name                    String
+  normalizedName          String
+  type                    MaterialType
+  parameters              Json
+  priceValue              Decimal?
+  unit                    String
+  allowSheetLengthEditing Boolean          @default(true)
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  owner    User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  template MaterialTemplate @relation(fields: [templateId], references: [id])
+
+  @@unique([ownerId, normalizedName])
+  @@index([ownerId])
+  @@index([templateId])
 }
