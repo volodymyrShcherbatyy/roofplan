@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
 import { prisma } from "@/src/infrastructure/prisma/client";
 import { ProjectEditor } from "@/src/presentation/editor/ProjectEditor";
-import { deletePlane, savePlane } from "./actions";
+import { deletePlane, savePlane, updatePlaneSlope } from "./actions";
 import type { Prisma } from "@prisma/client";
 
 type ProjectEditorPageProps = {
@@ -126,6 +126,7 @@ export default async function ProjectEditorPage({
         savedPlanes={savedPlanes}
         onSavePlane={savePlane}
         onDeletePlane={deletePlane}
+        onUpdatePlaneSlope={updatePlaneSlope}
       />
     </main>
   );

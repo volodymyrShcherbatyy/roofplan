@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   calculateDistance,
   calculateProjectedArea,
@@ -62,10 +62,15 @@ type ProjectEditorProps = {
     }[];
     projectedAreaM2: number;
   }) => Promise<void>;
-  onDeletePlane: (input: {
-  projectId: string;
-  planeId: string;
-}) => Promise<void>;
+    onDeletePlane: (input: {
+    projectId: string;
+    planeId: string;
+  }) => Promise<void>;
+  onUpdatePlaneSlope: (input: {
+    projectId: string;
+    planeId: string;
+    slopeAngle: number;
+  }) => Promise<void>;
 };
 
 const GRID_SIZE = 40;
@@ -87,6 +92,7 @@ export function ProjectEditor({
   savedPlanes,
   onSavePlane,
   onDeletePlane,
+  onUpdatePlaneSlope,
 }: ProjectEditorProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("Idle");
   const [points, setPoints] = useState<EditorPoint[]>([]);
@@ -96,6 +102,8 @@ export function ProjectEditor({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSavingPlane, setIsSavingPlane] = useState(false);
   const [isDeletingPlane, setIsDeletingPlane] = useState(false);
+  const [isUpdatingSlope, setIsUpdatingSlope] = useState(false);
+  const [slopeInputValue, setSlopeInputValue] = useState("");
   const [selectedSavedPlaneId, setSelectedSavedPlaneId] = useState(
     savedPlanes[0]?.id ?? ""
   );
@@ -162,11 +170,27 @@ export function ProjectEditor({
 
   const visibleEdges = closedPlane ? finalEdges : previewEdges;
 
+  useEffect(() => {
+    if (!errorMessage && !successMessage) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+    }, 7000);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [errorMessage, successMessage]);
+
   function handleAddPlane() {
     setEditorMode("DrawingPlane");
     setPoints([]);
     setClosedPlane(null);
     setSelectedSavedPlaneId("");
+    setSlopeInputValue("");
     setCursorPoint(null);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -176,13 +200,17 @@ export function ProjectEditor({
     setEditorMode("Idle");
     setPoints([]);
     setClosedPlane(null);
+    setSlopeInputValue(selectedSavedPlane ? String(selectedSavedPlane.slopeAngle) : "");
     setCursorPoint(null);
     setErrorMessage(null);
     setSuccessMessage(null);
   }
 
   function handleSelectSavedPlane(planeId: string) {
+    const plane = savedPlanes.find((savedPlane) => savedPlane.id === planeId);
+
     setSelectedSavedPlaneId(planeId);
+    setSlopeInputValue(plane ? String(plane.slopeAngle) : "");
     setEditorMode("Idle");
     setPoints([]);
     setClosedPlane(null);
@@ -307,6 +335,41 @@ export function ProjectEditor({
     }
   }
 
+  async function handleUpdateSlope() {
+    if (!selectedSavedPlane) {
+      setErrorMessage("Select a saved plane before updating slope.");
+      return;
+    }
+
+    const normalizedValue = slopeInputValue.trim().replace(",", ".");
+    const slopeAngle = Number(normalizedValue);
+
+    if (!Number.isFinite(slopeAngle)) {
+      setErrorMessage("Slope angle must be a valid number.");
+      return;
+    }
+
+    setIsUpdatingSlope(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      await onUpdatePlaneSlope({
+        projectId,
+        planeId: selectedSavedPlane.id,
+        slopeAngle,
+      });
+
+      setSuccessMessage("Slope updated.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to update slope."
+      );
+    } finally {
+      setIsUpdatingSlope(false);
+    }
+  }
+
   function handleSvgMouseMove(event: React.MouseEvent<SVGSVGElement>) {
     if (!isDrawingPlane) {
       return;
@@ -421,7 +484,37 @@ export function ProjectEditor({
           </p>
         </div>
 
-        
+        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
+          <h3 className="font-semibold">Slope</h3>
+
+          <label className="grid gap-1">
+            <span className="text-gray-600">Active plane slope angle, °</span>
+            <input
+              type="number"
+              min={0}
+              max={85}
+              step={0.1}
+              value={slopeInputValue}
+              onChange={(event) => setSlopeInputValue(event.target.value)}
+              disabled={!selectedSavedPlane || isUpdatingSlope}
+              className="rounded border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
+              placeholder="0"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleUpdateSlope}
+            disabled={!selectedSavedPlane || isUpdatingSlope}
+            className="rounded border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isUpdatingSlope ? "Updating..." : "Update slope"}
+          </button>
+
+          <p className="text-xs text-gray-500">
+            Allowed range: 0°–85°. 90° is not allowed.
+          </p>
+        </div>
 
         <div className="mb-6 grid gap-2">
           <h3 className="font-semibold">Zoom</h3>
@@ -484,28 +577,36 @@ export function ProjectEditor({
             </p>
           ) : null}
 
-          {isSavingPlane ? (
-            <p className="text-gray-600">Saving plane...</p>
-          ) : null}
-
-          {errorMessage ? (
-            <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-red-700">
-              {errorMessage}
-            </p>
-          ) : null}
-
-          {successMessage ? (
-            <p className="rounded border border-green-300 bg-green-50 px-2 py-1 text-green-700">
-              {successMessage}
-            </p>
-          ) : null}
-
+          
         </div>
       </aside>
 
-      <div className="min-w-0 flex-1 overflow-auto bg-gray-100 p-6">
+      <div className="relative min-w-0 flex-1 overflow-auto bg-gray-100 p-6">
+        {isSavingPlane || errorMessage || successMessage ? (
+          <div className="pointer-events-none absolute left-9 top-9 z-20 grid max-w-sm gap-2">
+            {isSavingPlane ? (
+              <p className="rounded border bg-white px-3 py-2 text-sm text-gray-700 shadow">
+                Saving plane...
+              </p>
+            ) : null}
+
+            {errorMessage ? (
+              <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 shadow">
+                {errorMessage}
+              </p>
+            ) : null}
+
+            {successMessage ? (
+              <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 shadow">
+                {successMessage}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div
           className="origin-top-left rounded border bg-white"
+
           style={{
             width: SVG_WIDTH * zoom,
             height: SVG_HEIGHT * zoom,

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { Decimal } from "@prisma/client/runtime/library";
+import { calculateRealArea, validateSlopeAngle } from "@/src/core/geometry";
 import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -178,6 +179,61 @@ export async function deletePlane(input: {
         },
       });
     }
+  });
+
+  revalidatePath(`/dashboard/projects/${project.id}/editor`);
+}
+
+export async function updatePlaneSlope(input: {
+  projectId: string;
+  planeId: string;
+  slopeAngle: number;
+}) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  const validation = validateSlopeAngle(input.slopeAngle);
+
+  if (!validation.valid) {
+    throw new Error(validation.error);
+  }
+
+  const project = await prisma.project.findFirst({
+    where: {
+      id: input.projectId,
+      ownerId: session.user.id,
+    },
+  });
+
+  if (!project) {
+    throw new Error("Project not found.");
+  }
+
+  const plane = await prisma.roofPlane.findFirst({
+    where: {
+      id: input.planeId,
+      projectId: project.id,
+    },
+  });
+
+  if (!plane) {
+    throw new Error("Plane not found.");
+  }
+
+  const projectedAreaM2 = plane.projectedAreaM2.toNumber();
+  const realAreaM2 = calculateRealArea(projectedAreaM2, validation.angle);
+
+  await prisma.roofPlane.update({
+    where: {
+      id: plane.id,
+    },
+    data: {
+      slopeAngle: new Decimal(validation.angle),
+      realAreaM2: new Decimal(realAreaM2),
+    },
   });
 
   revalidatePath(`/dashboard/projects/${project.id}/editor`);
