@@ -1,5 +1,6 @@
 "use server";
 
+import type { Prisma } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
@@ -9,6 +10,14 @@ function normalizeOptionalText(value: FormDataEntryValue | null) {
   const text = String(value ?? "").trim().replace(/\s+/g, " ");
 
   return text.length > 0 ? text : null;
+}
+
+function toInputJson(value: Prisma.JsonValue): Prisma.InputJsonValue {
+  if (value === null) {
+    throw new Error("Material parameters cannot be null.");
+  }
+
+  return value as Prisma.InputJsonValue;
 }
 
 export async function createProject(formData: FormData): Promise<void> {
@@ -68,7 +77,7 @@ export async function createProject(formData: FormData): Promise<void> {
         nameSnapshot: material.name,
         type: material.type,
         calculationType: material.template.calculationType,
-        parametersSnapshot: material.parameters,
+        parametersSnapshot: toInputJson(material.parameters),
         priceValueSnapshot: material.priceValue,
         unitSnapshot: material.unit,
         allowSheetLengthEditingSnapshot: material.allowSheetLengthEditing,

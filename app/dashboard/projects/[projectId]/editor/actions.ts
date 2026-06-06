@@ -1,0 +1,184 @@
+"use server";
+
+import { randomUUID } from "crypto";
+import { Decimal } from "@prisma/client/runtime/library";
+import { getServerSession } from "next-auth";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { authOptions } from "@/src/infrastructure/auth/options";
+import { prisma } from "@/src/infrastructure/prisma/client";
+
+type SavePlanePointInput = {
+  x: number;
+  y: number;
+};
+
+type SavePlaneEdgeInput = {
+  label: string;
+  startPointOrder: number;
+  endPointOrder: number;
+  lengthM: number;
+  order: number;
+};
+
+type SavePlaneInput = {
+  projectId: string;
+  points: SavePlanePointInput[];
+  edges: SavePlaneEdgeInput[];
+  projectedAreaM2: number;
+};
+
+export async function savePlane(input: SavePlaneInput) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  const project = await prisma.project.findFirst({
+    where: {
+      id: input.projectId,
+      ownerId: session.user.id,
+    },
+  });
+
+  if (!project) {
+    throw new Error("Project not found.");
+  }
+
+  if (input.points.length < 3) {
+    throw new Error("Plane must have at least 3 points.");
+  }
+
+  if (input.edges.length !== input.points.length) {
+    throw new Error("Plane edges count must match points count.");
+  }
+
+  if (!Number.isFinite(input.projectedAreaM2) || input.projectedAreaM2 <= 0) {
+    throw new Error("Projected area must be greater than 0.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const lastPlane = await tx.roofPlane.findFirst({
+      where: {
+        projectId: project.id,
+      },
+      orderBy: {
+        index: "desc",
+      },
+    });
+
+    const nextIndex = (lastPlane?.index ?? 0) + 1;
+
+    const roofPlane = await tx.roofPlane.create({
+      data: {
+        projectId: project.id,
+        stableId: randomUUID(),
+        index: nextIndex,
+        slopeAngle: new Decimal(0),
+        projectedAreaM2: new Decimal(input.projectedAreaM2),
+        realAreaM2: new Decimal(input.projectedAreaM2),
+      },
+    });
+
+    const createdPoints = await Promise.all(
+      input.points.map((point, index) =>
+        tx.planePoint.create({
+          data: {
+            planeId: roofPlane.id,
+            x: new Decimal(point.x),
+            y: new Decimal(point.y),
+            order: index,
+          },
+        })
+      )
+    );
+
+    await Promise.all(
+      input.edges.map((edge) => {
+        const startPoint = createdPoints[edge.startPointOrder];
+        const endPoint = createdPoints[edge.endPointOrder];
+
+        if (!startPoint || !endPoint) {
+          throw new Error("Invalid edge point order.");
+        }
+
+        return tx.planeEdge.create({
+          data: {
+            planeId: roofPlane.id,
+            label: edge.label,
+            startPointId: startPoint.id,
+            endPointId: endPoint.id,
+            lengthM: new Decimal(edge.lengthM),
+            order: edge.order,
+          },
+        });
+      })
+    );
+  });
+
+  revalidatePath(`/dashboard/projects/${project.id}/editor`);
+}
+
+export async function deletePlane(input: {
+  projectId: string;
+  planeId: string;
+}) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  const project = await prisma.project.findFirst({
+    where: {
+      id: input.projectId,
+      ownerId: session.user.id,
+    },
+  });
+
+  if (!project) {
+    throw new Error("Project not found.");
+  }
+
+  const plane = await prisma.roofPlane.findFirst({
+    where: {
+      id: input.planeId,
+      projectId: project.id,
+    },
+  });
+
+  if (!plane) {
+    throw new Error("Plane not found.");
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.roofPlane.delete({
+      where: {
+        id: plane.id,
+      },
+    });
+
+    const remainingPlanes = await tx.roofPlane.findMany({
+      where: {
+        projectId: project.id,
+      },
+      orderBy: {
+        index: "asc",
+      },
+    });
+
+    for (const [newIndex, remainingPlane] of remainingPlanes.entries()) {
+      await tx.roofPlane.update({
+        where: {
+          id: remainingPlane.id,
+        },
+        data: {
+          index: newIndex + 1,
+        },
+      });
+    }
+  });
+
+  revalidatePath(`/dashboard/projects/${project.id}/editor`);
+}

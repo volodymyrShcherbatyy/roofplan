@@ -98,6 +98,7 @@ model Project {
   mainMaterialSnapshot ProjectMaterialSnapshot? @relation("ProjectMainMaterialSnapshot", fields: [mainMaterialSnapshotId], references: [id])
 
   materialSnapshots ProjectMaterialSnapshot[]
+  roofPlanes RoofPlane[]
 
   @@index([ownerId])
   @@index([sourceUserMaterialId])
@@ -124,4 +125,60 @@ model ProjectMaterialSnapshot {
   @@index([projectId])
   @@index([sourceUserMaterialId])
   @@index([templateId])
+}
+
+model RoofPlane {
+  id                String            @id @default(cuid())
+  projectId         String
+  stableId          String
+  index             Int
+  slopeAngle        Decimal           @default(0)
+  projectedAreaM2   Decimal
+  realAreaM2        Decimal
+  calculationStatus CalculationStatus @default(DRAFT)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  points  PlanePoint[]
+  edges   PlaneEdge[]
+
+  @@unique([projectId, stableId])
+  @@unique([projectId, index])
+  @@index([projectId])
+}
+
+model PlanePoint {
+  id      String  @id @default(cuid())
+  planeId String
+  x       Decimal
+  y       Decimal
+  order   Int
+
+  plane RoofPlane @relation(fields: [planeId], references: [id], onDelete: Cascade)
+
+  startEdges PlaneEdge[] @relation("PlaneEdgeStartPoint")
+  endEdges   PlaneEdge[] @relation("PlaneEdgeEndPoint")
+
+  @@unique([planeId, order])
+  @@index([planeId])
+}
+
+model PlaneEdge {
+  id           String  @id @default(cuid())
+  planeId      String
+  label        String
+  startPointId String
+  endPointId   String
+  lengthM      Decimal
+  order        Int
+
+  plane      RoofPlane  @relation(fields: [planeId], references: [id], onDelete: Cascade)
+  startPoint PlanePoint @relation("PlaneEdgeStartPoint", fields: [startPointId], references: [id], onDelete: Cascade)
+  endPoint   PlanePoint @relation("PlaneEdgeEndPoint", fields: [endPointId], references: [id], onDelete: Cascade)
+
+  @@unique([planeId, order])
+  @@index([planeId])
+  @@index([startPointId])
+  @@index([endPointId])
 }

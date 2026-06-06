@@ -20,10 +20,52 @@ type ClosedPlane = {
   projectedAreaM2: number;
 };
 
+type SavedPlanePoint = {
+  x: number;
+  y: number;
+  order: number;
+};
+
+type SavedPlaneEdge = {
+  label: string;
+  lengthM: number;
+  order: number;
+  startPointOrder: number;
+  endPointOrder: number;
+};
+
+type SavedPlane = {
+  id: string;
+  stableId: string;
+  index: number;
+  projectedAreaM2: number;
+  realAreaM2: number;
+  slopeAngle: number;
+  points: SavedPlanePoint[];
+  edges: SavedPlaneEdge[];
+};
+
 type ProjectEditorProps = {
   projectId: string;
   projectName: string;
   materialName: string;
+  savedPlanes: SavedPlane[];
+  onSavePlane: (input: {
+    projectId: string;
+    points: EditorPoint[];
+    edges: {
+      label: string;
+      startPointOrder: number;
+      endPointOrder: number;
+      lengthM: number;
+      order: number;
+    }[];
+    projectedAreaM2: number;
+  }) => Promise<void>;
+  onDeletePlane: (input: {
+  projectId: string;
+  planeId: string;
+}) => Promise<void>;
 };
 
 const GRID_SIZE = 40;
@@ -42,15 +84,28 @@ export function ProjectEditor({
   projectId,
   projectName,
   materialName,
+  savedPlanes,
+  onSavePlane,
+  onDeletePlane,
 }: ProjectEditorProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("Idle");
   const [points, setPoints] = useState<EditorPoint[]>([]);
   const [closedPlane, setClosedPlane] = useState<ClosedPlane | null>(null);
   const [cursorPoint, setCursorPoint] = useState<EditorPoint | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [isSavingPlane, setIsSavingPlane] = useState(false);
+  const [isDeletingPlane, setIsDeletingPlane] = useState(false);
+  const [selectedSavedPlaneId, setSelectedSavedPlaneId] = useState(
+    savedPlanes[0]?.id ?? ""
+  );
   const [zoom, setZoom] = useState(1);
 
   const isDrawingPlane = editorMode === "DrawingPlane";
+
+  const selectedSavedPlane = useMemo(() => {
+    return savedPlanes.find((plane) => plane.id === selectedSavedPlaneId) ?? null;
+  }, [savedPlanes, selectedSavedPlaneId]);
 
   const currentLineLength = useMemo(() => {
     const lastPoint = points.at(-1);
@@ -97,8 +152,10 @@ export function ProjectEditor({
     setEditorMode("DrawingPlane");
     setPoints([]);
     setClosedPlane(null);
+    setSelectedSavedPlaneId("");
     setCursorPoint(null);
     setErrorMessage(null);
+    setSuccessMessage(null);
   }
 
   function handleCancelDrawing() {
@@ -107,6 +164,17 @@ export function ProjectEditor({
     setClosedPlane(null);
     setCursorPoint(null);
     setErrorMessage(null);
+    setSuccessMessage(null);
+  }
+
+  function handleSelectSavedPlane(planeId: string) {
+    setSelectedSavedPlaneId(planeId);
+    setEditorMode("Idle");
+    setPoints([]);
+    setClosedPlane(null);
+    setCursorPoint(null);
+    setErrorMessage(null);
+    setSuccessMessage(null);
   }
 
   function handleSvgClick(event: React.MouseEvent<SVGSVGElement>) {
@@ -125,7 +193,7 @@ export function ProjectEditor({
         return;
       }
 
-      closePlane(points);
+      void closePlane(points);
       return;
     }
 
@@ -133,7 +201,7 @@ export function ProjectEditor({
     setErrorMessage(null);
   }
 
-  function closePlane(planePoints: EditorPoint[]) {
+  async function closePlane(planePoints: EditorPoint[]) {
     if (hasSelfIntersection(planePoints)) {
       setErrorMessage("Self-intersecting polygon is not allowed.");
       return;
@@ -144,6 +212,16 @@ export function ProjectEditor({
       SCALE_M_PER_SVG_UNIT
     );
 
+    const finalPlaneEdges = generatePlaneEdges(planePoints).map((edge) => ({
+      ...edge,
+      lengthM: svgUnitsToMeters(edge.lengthM),
+    }));
+
+    if (finalPlaneEdges.length !== planePoints.length) {
+      setErrorMessage("Final edges are not ready.");
+      return;
+    }
+
     setClosedPlane({
       points: planePoints,
       projectedAreaM2,
@@ -152,6 +230,67 @@ export function ProjectEditor({
     setEditorMode("PlaneClosed");
     setCursorPoint(null);
     setErrorMessage(null);
+    setSuccessMessage(null);
+    setIsSavingPlane(true);
+
+    try {
+      await onSavePlane({
+        projectId,
+        points: planePoints,
+        edges: finalPlaneEdges.map((edge) => ({
+          label: edge.label,
+          startPointOrder: edge.order,
+          endPointOrder: (edge.order + 1) % planePoints.length,
+          lengthM: edge.lengthM,
+          order: edge.order,
+        })),
+        projectedAreaM2,
+      });
+
+      setSuccessMessage("Plane saved.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to save plane."
+      );
+    } finally {
+      setIsSavingPlane(false);
+    }
+  }
+  
+
+  async function handleDeleteSelectedPlane() {
+    if (!selectedSavedPlane) {
+      setErrorMessage("Select a saved plane before deleting.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete Plane ${selectedSavedPlane.index}? This action cannot be undone.`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setIsDeletingPlane(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      await onDeletePlane({
+        projectId,
+        planeId: selectedSavedPlane.id,
+      });
+
+      setSelectedSavedPlaneId("");
+      setSuccessMessage("Plane deleted.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to delete plane."
+      );
+    } finally {
+      setIsDeletingPlane(false);
+    }
   }
 
   function handleSvgMouseMove(event: React.MouseEvent<SVGSVGElement>) {
@@ -207,7 +346,44 @@ export function ProjectEditor({
           >
             Cancel drawing
           </button>
+
+          <button
+            type="button"
+            onClick={handleDeleteSelectedPlane}
+            disabled={!selectedSavedPlane || isDeletingPlane}
+            className="rounded border border-red-300 px-4 py-2 text-center text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isDeletingPlane ? "Deleting..." : "Delete selected plane"}
+          </button>
         </div>
+
+        <div className="mb-6 grid gap-2">
+          <h3 className="font-semibold">Saved planes</h3>
+
+          {savedPlanes.length === 0 ? (
+            <p className="text-sm text-gray-500">No saved planes yet.</p>
+          ) : (
+            <label className="grid gap-1 text-sm">
+              <span className="text-gray-600">Active saved plane</span>
+
+              <select
+                value={selectedSavedPlaneId}
+                onChange={(event) => handleSelectSavedPlane(event.target.value)}
+                className="rounded border px-3 py-2"
+              >
+                <option value="">Select plane</option>
+
+                {savedPlanes.map((plane) => (
+                  <option key={plane.id} value={plane.id}>
+                    Plane {plane.index} — {plane.realAreaM2.toFixed(3)} m²
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+
+        
 
         <div className="mb-6 grid gap-2">
           <h3 className="font-semibold">Zoom</h3>
@@ -270,9 +446,19 @@ export function ProjectEditor({
             </p>
           ) : null}
 
+          {isSavingPlane ? (
+            <p className="text-gray-600">Saving plane...</p>
+          ) : null}
+
           {errorMessage ? (
             <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-red-700">
               {errorMessage}
+            </p>
+          ) : null}
+
+          {successMessage ? (
+            <p className="rounded border border-green-300 bg-green-50 px-2 py-1 text-green-700">
+              {successMessage}
             </p>
           ) : null}
 
@@ -312,6 +498,17 @@ export function ProjectEditor({
               />
             ) : null}
 
+            {!closedPlane && selectedSavedPlane ? (
+              <polygon
+                points={selectedSavedPlane.points
+                  .map((point) => `${point.x},${point.y}`)
+                  .join(" ")}
+                fill="rgba(0, 0, 0, 0.08)"
+                stroke="black"
+                strokeWidth={2}
+              />
+            ) : null}
+
             {points.length >= 2 ? (
               <polyline
                 points={points.map((point) => `${point.x},${point.y}`).join(" ")}
@@ -343,6 +540,34 @@ export function ProjectEditor({
                 {currentLineLength.toFixed(3)} m
               </text>
             ) : null}
+
+            {!closedPlane && selectedSavedPlane
+              ? selectedSavedPlane.edges.map((edge) => {
+                  const startPoint = selectedSavedPlane.points[edge.startPointOrder];
+                  const endPoint = selectedSavedPlane.points[edge.endPointOrder];
+
+                  if (!startPoint || !endPoint) {
+                    return null;
+                  }
+
+                  const midX = (startPoint.x + endPoint.x) / 2;
+                  const midY = (startPoint.y + endPoint.y) / 2;
+
+                  return (
+                    <g key={`${selectedSavedPlane.id}-${edge.label}-${edge.order}`}>
+                      <text
+                        x={midX}
+                        y={midY - 8}
+                        fontSize={13}
+                        fill="black"
+                        textAnchor="middle"
+                      >
+                        {edge.label}: {edge.lengthM.toFixed(3)} m
+                      </text>
+                    </g>
+                  );
+                })
+              : null}
 
             {visibleEdges.map((edge) => {
               const midX = (edge.startPoint.x + edge.endPoint.x) / 2;
