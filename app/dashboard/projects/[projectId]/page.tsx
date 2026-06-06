@@ -38,9 +38,18 @@ export default async function ProjectDetailsPage({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 px-6 py-10">
-      <header>
-        <h1 className="text-3xl font-bold">{project.name}</h1>
-        <p className="text-gray-600">Project details page placeholder.</p>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold">{project.name}</h1>
+          <p className="text-gray-600">Project details page placeholder.</p>
+        </div>
+
+        <Link
+          href={`/dashboard/projects/${project.id}/editor`}
+          className="rounded bg-black px-4 py-2 text-white"
+        >
+          Open editor
+        </Link>
       </header>
 
       <section className="rounded border p-4">
