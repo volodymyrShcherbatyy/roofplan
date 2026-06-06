@@ -107,6 +107,20 @@ export function ProjectEditor({
     return savedPlanes.find((plane) => plane.id === selectedSavedPlaneId) ?? null;
   }, [savedPlanes, selectedSavedPlaneId]);
 
+  const totalProjectedAreaM2 = useMemo(() => {
+    return savedPlanes.reduce(
+      (sum, plane) => sum + plane.projectedAreaM2,
+      0
+    );
+  }, [savedPlanes]);
+
+  const totalRealAreaM2 = useMemo(() => {
+    return savedPlanes.reduce(
+      (sum, plane) => sum + plane.realAreaM2,
+      0
+    );
+  }, [savedPlanes]);
+
   const currentLineLength = useMemo(() => {
     const lastPoint = points.at(-1);
 
@@ -381,6 +395,30 @@ export function ProjectEditor({
               </select>
             </label>
           )}
+        </div>
+
+        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
+          <h3 className="font-semibold">Area summary</h3>
+
+          <p>
+            Active projected area:{" "}
+            {selectedSavedPlane
+              ? `${selectedSavedPlane.projectedAreaM2.toFixed(3)} m²`
+              : "—"}
+          </p>
+
+          <p>
+            Active real area:{" "}
+            {selectedSavedPlane
+              ? `${selectedSavedPlane.realAreaM2.toFixed(3)} m²`
+              : "—"}
+          </p>
+
+          <p>Total projected area: {totalProjectedAreaM2.toFixed(3)} m²</p>
+          <p>Total real area: {totalRealAreaM2.toFixed(3)} m²</p>
+          <p className="text-xs text-gray-500">
+            Real area currently equals projected area until slope angle editing is added.
+          </p>
         </div>
 
         
