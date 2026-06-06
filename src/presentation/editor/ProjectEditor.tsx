@@ -3,12 +3,21 @@
 import { useMemo, useState } from "react";
 import {
   calculateDistance,
+  calculateProjectedArea,
   generatePlaneEdges,
+  hasSelfIntersection,
 } from "@/src/core/geometry";
 
 type EditorPoint = {
   x: number;
   y: number;
+};
+
+type EditorMode = "Idle" | "DrawingPlane" | "PlaneClosed";
+
+type ClosedPlane = {
+  points: EditorPoint[];
+  projectedAreaM2: number;
 };
 
 type ProjectEditorProps = {
@@ -22,6 +31,9 @@ const SVG_WIDTH = 1200;
 const SVG_HEIGHT = 700;
 const METERS_PER_GRID_CELL = 1;
 
+const FIRST_POINT_HIT_RADIUS = 12;
+const SCALE_M_PER_SVG_UNIT = METERS_PER_GRID_CELL / GRID_SIZE;
+
 function svgUnitsToMeters(value: number) {
   return (value / GRID_SIZE) * METERS_PER_GRID_CELL;
 }
@@ -31,10 +43,14 @@ export function ProjectEditor({
   projectName,
   materialName,
 }: ProjectEditorProps) {
-  const [isDrawingPlane, setIsDrawingPlane] = useState(false);
+  const [editorMode, setEditorMode] = useState<EditorMode>("Idle");
   const [points, setPoints] = useState<EditorPoint[]>([]);
+  const [closedPlane, setClosedPlane] = useState<ClosedPlane | null>(null);
   const [cursorPoint, setCursorPoint] = useState<EditorPoint | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+
+  const isDrawingPlane = editorMode === "DrawingPlane";
 
   const currentLineLength = useMemo(() => {
     const lastPoint = points.at(-1);
@@ -46,23 +62,51 @@ export function ProjectEditor({
     return svgUnitsToMeters(calculateDistance(lastPoint, cursorPoint));
   }, [cursorPoint, points]);
 
-  const edges = useMemo(() => {
-    return generatePlaneEdges(points).map((edge) => ({
+  const previewEdges = useMemo(() => {
+    if (points.length < 2) {
+      return [];
+    }
+
+    return points.slice(0, -1).map((point, index) => {
+      const nextPoint = points[index + 1];
+
+      return {
+        label: String.fromCharCode(97 + index),
+        startPoint: point,
+        endPoint: nextPoint,
+        lengthM: svgUnitsToMeters(calculateDistance(point, nextPoint)),
+        order: index,
+      };
+    });
+  }, [points]);
+
+  const finalEdges = useMemo(() => {
+    if (!closedPlane) {
+      return [];
+    }
+
+    return generatePlaneEdges(closedPlane.points).map((edge) => ({
       ...edge,
       lengthM: svgUnitsToMeters(edge.lengthM),
     }));
-  }, [points]);
+  }, [closedPlane]);
+
+  const visibleEdges = closedPlane ? finalEdges : previewEdges;
 
   function handleAddPlane() {
-    setIsDrawingPlane(true);
+    setEditorMode("DrawingPlane");
     setPoints([]);
+    setClosedPlane(null);
     setCursorPoint(null);
+    setErrorMessage(null);
   }
 
   function handleCancelDrawing() {
-    setIsDrawingPlane(false);
+    setEditorMode("Idle");
     setPoints([]);
+    setClosedPlane(null);
     setCursorPoint(null);
+    setErrorMessage(null);
   }
 
   function handleSvgClick(event: React.MouseEvent<SVGSVGElement>) {
@@ -71,8 +115,43 @@ export function ProjectEditor({
     }
 
     const svgPoint = getSvgPoint(event);
+    const firstPoint = points[0];
+
+    if (firstPoint && isNearPoint(svgPoint, firstPoint, FIRST_POINT_HIT_RADIUS)) {
+      if (points.length < 3) {
+        setErrorMessage(
+          "Plane cannot be closed yet. Add at least 3 points first."
+        );
+        return;
+      }
+
+      closePlane(points);
+      return;
+    }
 
     setPoints((currentPoints) => [...currentPoints, svgPoint]);
+    setErrorMessage(null);
+  }
+
+  function closePlane(planePoints: EditorPoint[]) {
+    if (hasSelfIntersection(planePoints)) {
+      setErrorMessage("Self-intersecting polygon is not allowed.");
+      return;
+    }
+
+    const projectedAreaM2 = calculateProjectedArea(
+      planePoints,
+      SCALE_M_PER_SVG_UNIT
+    );
+
+    setClosedPlane({
+      points: planePoints,
+      projectedAreaM2,
+    });
+
+    setEditorMode("PlaneClosed");
+    setCursorPoint(null);
+    setErrorMessage(null);
   }
 
   function handleSvgMouseMove(event: React.MouseEvent<SVGSVGElement>) {
@@ -168,13 +247,15 @@ export function ProjectEditor({
           <p>
             Mode:{" "}
             <span className="font-medium">
-              {isDrawingPlane ? "DrawingPlane" : "Idle"}
+              {editorMode}
             </span>
           </p>
 
           <p>Points: {points.length}</p>
 
-          <p>Edges preview: {edges.length}</p>
+          <p>
+            {closedPlane ? "Final edges" : "Preview edges"}: {visibleEdges.length}
+          </p>
 
           <p>
             Current line:{" "}
@@ -182,6 +263,19 @@ export function ProjectEditor({
               ? "—"
               : `${currentLineLength.toFixed(3)} m`}
           </p>
+
+          {closedPlane ? (
+            <p>
+              Projected area: {closedPlane.projectedAreaM2.toFixed(3)} m²
+            </p>
+          ) : null}
+
+          {errorMessage ? (
+            <p className="rounded border border-red-300 bg-red-50 px-2 py-1 text-red-700">
+              {errorMessage}
+            </p>
+          ) : null}
+
         </div>
       </aside>
 
@@ -206,6 +300,17 @@ export function ProjectEditor({
             }}
           >
             <ScaleGrid />
+
+            {closedPlane ? (
+              <polygon
+                points={closedPlane.points
+                  .map((point) => `${point.x},${point.y}`)
+                  .join(" ")}
+                fill="rgba(0, 0, 0, 0.08)"
+                stroke="black"
+                strokeWidth={2}
+              />
+            ) : null}
 
             {points.length >= 2 ? (
               <polyline
@@ -239,7 +344,7 @@ export function ProjectEditor({
               </text>
             ) : null}
 
-            {edges.map((edge) => {
+            {visibleEdges.map((edge) => {
               const midX = (edge.startPoint.x + edge.endPoint.x) / 2;
               const midY = (edge.startPoint.y + edge.endPoint.y) / 2;
 
@@ -347,4 +452,12 @@ function getSvgPoint(event: React.MouseEvent<SVGSVGElement>): EditorPoint {
     x: svgPoint.x,
     y: svgPoint.y,
   };
+}
+
+function isNearPoint(
+  point: EditorPoint,
+  targetPoint: EditorPoint,
+  radius: number
+) {
+  return calculateDistance(point, targetPoint) <= radius;
 }
