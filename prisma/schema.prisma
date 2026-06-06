@@ -81,20 +81,47 @@ model UserMaterial {
 }
 
 model Project {
-  id                   String            @id @default(cuid())
-  ownerId              String
-  name                 String
-  description          String?
-  address              String?
-  priceUnitLabel       String?
-  sourceUserMaterialId String?
-  mainMaterialSnapshotId String?
-  calculationStatus    CalculationStatus @default(DRAFT)
-  lastCalculatedAt     DateTime?
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  id                     String            @id @default(cuid())
+  ownerId                String
+  name                   String
+  description            String?
+  address                String?
+  priceUnitLabel         String?
+  sourceUserMaterialId   String?
+  mainMaterialSnapshotId String?           @unique
+  calculationStatus      CalculationStatus @default(DRAFT)
+  lastCalculatedAt       DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner                User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  mainMaterialSnapshot ProjectMaterialSnapshot? @relation("ProjectMainMaterialSnapshot", fields: [mainMaterialSnapshotId], references: [id])
+
+  materialSnapshots ProjectMaterialSnapshot[]
 
   @@index([ownerId])
+  @@index([sourceUserMaterialId])
+}
+
+model ProjectMaterialSnapshot {
+  id                              String                  @id @default(cuid())
+  projectId                       String
+  sourceUserMaterialId            String
+  templateId                      String
+  nameSnapshot                    String
+  type                            MaterialType
+  calculationType                 MaterialCalculationType
+  parametersSnapshot              Json
+  priceValueSnapshot              Decimal?
+  unitSnapshot                    String
+  allowSheetLengthEditingSnapshot Boolean                 @default(true)
+  createdAt                       DateTime                @default(now())
+  updatedAt                       DateTime                @updatedAt
+
+  project       Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  mainForProject Project? @relation("ProjectMainMaterialSnapshot")
+
+  @@index([projectId])
+  @@index([sourceUserMaterialId])
+  @@index([templateId])
 }

@@ -39,21 +39,50 @@ export async function createProject(formData: FormData): Promise<void> {
       id: sourceUserMaterialId,
       ownerId: session.user.id,
     },
+    include: {
+      template: true,
+    },
   });
 
   if (!material) {
     throw new Error("Selected material was not found.");
   }
 
-  const project = await prisma.project.create({
-    data: {
-      ownerId: session.user.id,
-      name,
-      description,
-      address,
-      priceUnitLabel,
-      sourceUserMaterialId: material.id,
-    },
+  const project = await prisma.$transaction(async (tx) => {
+    const createdProject = await tx.project.create({
+      data: {
+        ownerId: session.user.id,
+        name,
+        description,
+        address,
+        priceUnitLabel,
+        sourceUserMaterialId: material.id,
+      },
+    });
+
+    const snapshot = await tx.projectMaterialSnapshot.create({
+      data: {
+        projectId: createdProject.id,
+        sourceUserMaterialId: material.id,
+        templateId: material.templateId,
+        nameSnapshot: material.name,
+        type: material.type,
+        calculationType: material.template.calculationType,
+        parametersSnapshot: material.parameters,
+        priceValueSnapshot: material.priceValue,
+        unitSnapshot: material.unit,
+        allowSheetLengthEditingSnapshot: material.allowSheetLengthEditing,
+      },
+    });
+
+    return tx.project.update({
+      where: {
+        id: createdProject.id,
+      },
+      data: {
+        mainMaterialSnapshotId: snapshot.id,
+      },
+    });
   });
 
   redirect(`/dashboard/projects/${project.id}`);

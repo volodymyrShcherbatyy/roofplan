@@ -27,6 +27,9 @@ export default async function ProjectDetailsPage({
       id: projectId,
       ownerId: session.user.id,
     },
+    include: {
+      mainMaterialSnapshot: true,
+    },
   });
 
   if (!project) {
@@ -68,6 +71,37 @@ export default async function ProjectDetailsPage({
             <dt className="font-medium">Source material ID</dt>
             <dd className="text-gray-700">
               {project.sourceUserMaterialId ?? "—"}
+            </dd>
+          </div>
+
+          <div>
+            <dt className="font-medium">Main material snapshot ID</dt>
+            <dd className="text-gray-700">
+              {project.mainMaterialSnapshotId ?? "—"}
+            </dd>
+          </div>
+
+          <div>
+            <dt className="font-medium">Material snapshot name</dt>
+            <dd className="text-gray-700">
+              {project.mainMaterialSnapshot?.nameSnapshot ?? "—"}
+            </dd>
+          </div>
+
+          <div>
+            <dt className="font-medium">Material snapshot unit</dt>
+            <dd className="text-gray-700">
+              {project.mainMaterialSnapshot?.unitSnapshot ?? "—"}
+            </dd>
+          </div>
+
+          <div>
+            <dt className="font-medium">Material snapshot price</dt>
+            <dd className="text-gray-700">
+              {project.mainMaterialSnapshot?.priceValueSnapshot === null ||
+              project.mainMaterialSnapshot?.priceValueSnapshot === undefined
+                ? "—"
+                : project.mainMaterialSnapshot.priceValueSnapshot.toString()}
             </dd>
           </div>
 
