@@ -47,7 +47,7 @@ export function ProjectEditor({
   const [isDeletingPlane, setIsDeletingPlane] = useState(false);
   const [isUpdatingSlope, setIsUpdatingSlope] = useState(false);
   const [isCalculatingEstimate, setIsCalculatingEstimate] = useState(false);
-  const [slopeInputValue, setSlopeInputValue] = useState("");
+  const [slopeDraftValue, setSlopeDraftValue] = useState<string | null>(null);
   const [selectedSavedPlaneId, setSelectedSavedPlaneId] = useState(
     savedPlanes[0]?.id ?? ""
   );
@@ -58,6 +58,9 @@ export function ProjectEditor({
   const selectedSavedPlane = useMemo(() => {
     return savedPlanes.find((plane) => plane.id === selectedSavedPlaneId) ?? null;
   }, [savedPlanes, selectedSavedPlaneId]);
+
+  const slopeInputValue =
+    slopeDraftValue ?? (selectedSavedPlane ? String(selectedSavedPlane.slopeAngle) : "");
 
   const totalProjectedAreaM2 = useMemo(() => {
     return savedPlanes.reduce(
@@ -134,7 +137,7 @@ export function ProjectEditor({
     setPoints([]);
     setClosedPlane(null);
     setSelectedSavedPlaneId("");
-    setSlopeInputValue("");
+    setSlopeDraftValue(null);
     setCursorPoint(null);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -144,17 +147,15 @@ export function ProjectEditor({
     setEditorMode("Idle");
     setPoints([]);
     setClosedPlane(null);
-    setSlopeInputValue(selectedSavedPlane ? String(selectedSavedPlane.slopeAngle) : "");
+    setSlopeDraftValue(null);
     setCursorPoint(null);
     setErrorMessage(null);
     setSuccessMessage(null);
   }
 
   function handleSelectSavedPlane(planeId: string) {
-    const plane = savedPlanes.find((savedPlane) => savedPlane.id === planeId);
-
     setSelectedSavedPlaneId(planeId);
-    setSlopeInputValue(plane ? String(plane.slopeAngle) : "");
+    setSlopeDraftValue(null);
     setEditorMode("Idle");
     setPoints([]);
     setClosedPlane(null);
@@ -417,7 +418,7 @@ export function ProjectEditor({
           selectedSavedPlane={selectedSavedPlane}
           slopeInputValue={slopeInputValue}
           isUpdatingSlope={isUpdatingSlope}
-          onSlopeInputChange={setSlopeInputValue}
+          onSlopeInputChange={setSlopeDraftValue}
           onUpdateSlope={handleUpdateSlope}
         />
 

@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
 import { prisma } from "@/src/infrastructure/prisma/client";
-import { deleteProject } from "./actions";
+import { DeleteProjectForm } from "./DeleteProjectForm";
 
 type ProjectDetailsPageProps = {
   params: Promise<{
@@ -130,16 +130,7 @@ export default async function ProjectDetailsPage({
           Delete this project permanently. This action cannot be undone.
         </p>
 
-        <form action={deleteProject}>
-          <input type="hidden" name="projectId" value={project.id} />
-
-          <button
-            type="submit"
-            className="rounded bg-red-700 px-4 py-2 text-white"
-          >
-            Delete project
-          </button>
-        </form>
+        <DeleteProjectForm projectId={project.id} projectName={project.name} />
       </section>
 
       <Link href="/dashboard/projects" className="text-sm text-gray-600 underline">
