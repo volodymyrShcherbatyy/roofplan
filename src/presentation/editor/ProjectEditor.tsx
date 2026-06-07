@@ -71,6 +71,9 @@ type ProjectEditorProps = {
     planeId: string;
     slopeAngle: number;
   }) => Promise<void>;
+  onCalculateEstimate: (input: {
+    projectId: string;
+  }) => Promise<void>;
 };
 
 const GRID_SIZE = 40;
@@ -93,6 +96,7 @@ export function ProjectEditor({
   onSavePlane,
   onDeletePlane,
   onUpdatePlaneSlope,
+  onCalculateEstimate,
 }: ProjectEditorProps) {
   const [editorMode, setEditorMode] = useState<EditorMode>("Idle");
   const [points, setPoints] = useState<EditorPoint[]>([]);
@@ -103,6 +107,7 @@ export function ProjectEditor({
   const [isSavingPlane, setIsSavingPlane] = useState(false);
   const [isDeletingPlane, setIsDeletingPlane] = useState(false);
   const [isUpdatingSlope, setIsUpdatingSlope] = useState(false);
+  const [isCalculatingEstimate, setIsCalculatingEstimate] = useState(false);
   const [slopeInputValue, setSlopeInputValue] = useState("");
   const [selectedSavedPlaneId, setSelectedSavedPlaneId] = useState(
     savedPlanes[0]?.id ?? ""
@@ -129,7 +134,7 @@ export function ProjectEditor({
     );
   }, [savedPlanes]);
 
-  const currentLineLength = useMemo(() => {
+    const currentLineLength = useMemo(() => {
     const lastPoint = points.at(-1);
 
     if (!lastPoint || !cursorPoint) {
@@ -370,6 +375,26 @@ export function ProjectEditor({
     }
   }
 
+  async function handleCalculateEstimate() {
+    setIsCalculatingEstimate(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      await onCalculateEstimate({
+        projectId,
+      });
+
+      setSuccessMessage("Estimate calculated.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to calculate estimate."
+      );
+    } finally {
+      setIsCalculatingEstimate(false);
+    }
+  }
+
   function handleSvgMouseMove(event: React.MouseEvent<SVGSVGElement>) {
     if (!isDrawingPlane) {
       return;
@@ -513,6 +538,23 @@ export function ProjectEditor({
 
           <p className="text-xs text-gray-500">
             Allowed range: 0°–85°. 90° is not allowed.
+          </p>
+        </div>
+
+        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
+          <h3 className="font-semibold">Estimate</h3>
+
+          <button
+            type="button"
+            onClick={handleCalculateEstimate}
+            disabled={isCalculatingEstimate || savedPlanes.length === 0}
+            className="rounded bg-black px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isCalculatingEstimate ? "Calculating..." : "Calculate estimate"}
+          </button>
+
+          <p className="text-xs text-gray-500">
+            Creates one basic row for the main roof material using total real area.
           </p>
         </div>
 

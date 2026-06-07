@@ -4,7 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
 import { prisma } from "@/src/infrastructure/prisma/client";
 import { ProjectEditor } from "@/src/presentation/editor/ProjectEditor";
-import { deletePlane, savePlane, updatePlaneSlope } from "./actions";
+import {
+  calculateEstimate,
+  deletePlane,
+  savePlane,
+  updatePlaneSlope,
+} from "./actions";
 import type { Prisma } from "@prisma/client";
 
 type ProjectEditorPageProps = {
@@ -26,7 +31,7 @@ type ProjectEditorProject = Prisma.ProjectGetPayload<{
           };
         };
       };
-    };
+    };    
   };
 }>;
 
@@ -48,6 +53,7 @@ export default async function ProjectEditorPage({
     },
     include: {
       mainMaterialSnapshot: true,
+
       roofPlanes: {
         orderBy: {
           index: "asc",
@@ -58,6 +64,7 @@ export default async function ProjectEditorPage({
               order: "asc",
             },
           },
+          
           edges: {
             orderBy: {
               order: "asc",
@@ -68,7 +75,7 @@ export default async function ProjectEditorPage({
             },
           },
         },
-      },
+      },      
     },
   });
 
@@ -77,11 +84,11 @@ export default async function ProjectEditorPage({
   }
 
   const savedPlanes = project.roofPlanes.map((plane) => {
-  const orderedPoints = plane.points.map((point) => ({
-    x: point.x.toNumber(),
-    y: point.y.toNumber(),
-    order: point.order,
-  }));
+    const orderedPoints = plane.points.map((point) => ({
+      x: point.x.toNumber(),
+      y: point.y.toNumber(),
+      order: point.order,
+    }));
 
     return {
       id: plane.id,
@@ -127,6 +134,7 @@ export default async function ProjectEditorPage({
         onSavePlane={savePlane}
         onDeletePlane={deletePlane}
         onUpdatePlaneSlope={updatePlaneSlope}
+        onCalculateEstimate={calculateEstimate}
       />
     </main>
   );

@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
 import { prisma } from "@/src/infrastructure/prisma/client";
+import { generateBasicMainMaterialEstimateItem } from "@/src/core/estimates";
 
 type SavePlanePointInput = {
   x: number;
@@ -237,4 +238,81 @@ export async function updatePlaneSlope(input: {
   });
 
   revalidatePath(`/dashboard/projects/${project.id}/editor`);
+}
+
+export async function calculateEstimate(input: {
+  projectId: string;
+}) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    redirect("/login");
+  }
+
+  const project = await prisma.project.findFirst({
+    where: {
+      id: input.projectId,
+      ownerId: session.user.id,
+    },
+    include: {
+      mainMaterialSnapshot: true,
+      roofPlanes: true,
+    },
+  });
+
+  if (!project) {
+    throw new Error("Project not found.");
+  }
+
+  if (!project.mainMaterialSnapshot) {
+    throw new Error("Project material snapshot not found.");
+  }
+
+  const totalRealAreaM2 = project.roofPlanes.reduce(
+    (sum, plane) => sum + plane.realAreaM2.toNumber(),
+    0
+  );
+
+  const estimateItem = generateBasicMainMaterialEstimateItem({
+    materialName: project.mainMaterialSnapshot.nameSnapshot,
+    unit: project.mainMaterialSnapshot.unitSnapshot,
+    totalRealAreaM2,
+    priceValue: project.mainMaterialSnapshot.priceValueSnapshot?.toNumber() ?? null,
+  });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.estimate.deleteMany({
+      where: {
+        projectId: project.id,
+      },
+    });
+
+    await tx.estimate.create({
+      data: {
+        projectId: project.id,
+        items: {
+          create: {
+            sourceType: estimateItem.sourceType,
+            sourceId: estimateItem.sourceId,
+            name: estimateItem.name,
+            unit: estimateItem.unit,
+            quantity: new Decimal(estimateItem.quantity),
+            priceValue:
+              estimateItem.priceValue === null
+                ? null
+                : new Decimal(estimateItem.priceValue),
+            totalValue:
+              estimateItem.totalValue === null
+                ? null
+                : new Decimal(estimateItem.totalValue),
+          },
+        },
+      },
+    });
+  });
+
+  revalidatePath(`/dashboard/projects/${project.id}/editor`);
+  revalidatePath(`/dashboard/projects/${project.id}/estimate`);
+
+  redirect(`/dashboard/projects/${project.id}/estimate`);
 }
