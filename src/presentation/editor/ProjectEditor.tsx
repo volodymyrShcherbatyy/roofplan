@@ -18,14 +18,10 @@ import type {
   ProjectEditorProps,
 } from "./types";
 import { isNearPoint, svgUnitsToMeters } from "./utils";
-import { ZoomPanel } from "./components/ZoomPanel";
 import { AreaSummaryPanel } from "./components/AreaSummaryPanel";
-import { EstimatePanel } from "./components/EstimatePanel";
-import { SlopePanel } from "./components/SlopePanel";
-import { EditorActionsPanel } from "./components/EditorActionsPanel";
 import { EditorStatusPanel } from "./components/EditorStatusPanel";
-import { SavedPlanesSelector } from "./components/SavedPlanesSelector";
 import { EditorCanvas } from "./components/EditorCanvas";
+import { EditorToolbar } from "./components/EditorToolbar";
 
 export function ProjectEditor({
   projectId,
@@ -242,8 +238,7 @@ export function ProjectEditor({
     } finally {
       setIsSavingPlane(false);
     }
-  }
-  
+  }  
 
   async function handleDeleteSelectedPlane() {
     if (!selectedSavedPlane) {
@@ -378,88 +373,65 @@ export function ProjectEditor({
       : [];
 
   return (
-    <section className="flex min-h-0 flex-1">
-      <aside className="w-72 border-r p-4">
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold">Editor tools</h2>
-          <p className="text-sm text-gray-600">
-            Project: {projectName}
-          </p>
-          <p className="text-sm text-gray-600">
-            Material: {materialName}
-          </p>
-          <p className="text-xs text-gray-500">
-            Project ID: {projectId}
-          </p>
-        </div>
-
-        <EditorActionsPanel
-          isDrawingPlane={isDrawingPlane}
-          selectedSavedPlane={selectedSavedPlane}
-          isDeletingPlane={isDeletingPlane}
-          onAddPlane={handleAddPlane}
-          onCancelDrawing={handleCancelDrawing}
-          onDeleteSelectedPlane={handleDeleteSelectedPlane}
-        />
-
-        <SavedPlanesSelector
-          savedPlanes={savedPlanes}
-          selectedSavedPlaneId={selectedSavedPlaneId}
-          onSelectSavedPlane={handleSelectSavedPlane}
-        />
-
-        <AreaSummaryPanel
-          selectedSavedPlane={selectedSavedPlane}
-          totalProjectedAreaM2={totalProjectedAreaM2}
-          totalRealAreaM2={totalRealAreaM2}
-        />
-
-        <SlopePanel
-          selectedSavedPlane={selectedSavedPlane}
-          slopeInputValue={slopeInputValue}
-          isUpdatingSlope={isUpdatingSlope}
-          onSlopeInputChange={setSlopeDraftValue}
-          onUpdateSlope={handleUpdateSlope}
-        />
-
-        <EstimatePanel
-          hasSavedPlanes={savedPlanes.length > 0}
-          isCalculatingEstimate={isCalculatingEstimate}
-          onCalculateEstimate={handleCalculateEstimate}
-        />
-
-        <ZoomPanel
-          zoom={zoom}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onResetZoom={handleResetZoom}
-        />
-
-        <EditorStatusPanel
-          editorMode={editorMode}
-          pointsCount={points.length}
-          visibleEdgesCount={visibleEdges.length}
-          currentLineLength={currentLineLength}
-          closedPlane={closedPlane}
-        />
-      </aside>
-
-      <EditorCanvas
-        zoom={zoom}
-        closedPlane={closedPlane}
-        selectedSavedPlane={selectedSavedPlane}
-        points={points}
-        cursorPoint={cursorPoint}
+    <section className="flex min-h-0 flex-1 flex-col">
+      <EditorToolbar
+        projectName={projectName}
+        materialName={materialName}
         isDrawingPlane={isDrawingPlane}
-        currentLineLength={currentLineLength}
-        selectedSavedPlaneEdgesForLabels={selectedSavedPlaneEdgesForLabels}
-        visibleEdges={visibleEdges}
-        isSavingPlane={isSavingPlane}
-        errorMessage={errorMessage}
-        successMessage={successMessage}
-        onSvgClick={handleSvgClick}
-        onSvgMouseMove={handleSvgMouseMove}
+        selectedSavedPlane={selectedSavedPlane}
+        savedPlanes={savedPlanes}
+        selectedSavedPlaneId={selectedSavedPlaneId}
+        slopeInputValue={slopeInputValue}
+        isUpdatingSlope={isUpdatingSlope}
+        zoom={zoom}
+        isDeletingPlane={isDeletingPlane}
+        isCalculatingEstimate={isCalculatingEstimate}
+        onAddPlane={handleAddPlane}
+        onCancelDrawing={handleCancelDrawing}
+        onDeleteSelectedPlane={handleDeleteSelectedPlane}
+        onSelectSavedPlane={handleSelectSavedPlane}
+        onSlopeInputChange={setSlopeDraftValue}
+        onUpdateSlope={handleUpdateSlope}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onResetZoom={handleResetZoom}
+        onCalculateEstimate={handleCalculateEstimate}
       />
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="w-72 border-r p-4">
+          <AreaSummaryPanel
+            selectedSavedPlane={selectedSavedPlane}
+            totalProjectedAreaM2={totalProjectedAreaM2}
+            totalRealAreaM2={totalRealAreaM2}
+          />
+
+          <EditorStatusPanel
+            editorMode={editorMode}
+            pointsCount={points.length}
+            visibleEdgesCount={visibleEdges.length}
+            currentLineLength={currentLineLength}
+            closedPlane={closedPlane}
+          />
+        </aside>
+
+        <EditorCanvas
+          zoom={zoom}
+          closedPlane={closedPlane}
+          selectedSavedPlane={selectedSavedPlane}
+          points={points}
+          cursorPoint={cursorPoint}
+          isDrawingPlane={isDrawingPlane}
+          currentLineLength={currentLineLength}
+          selectedSavedPlaneEdgesForLabels={selectedSavedPlaneEdgesForLabels}
+          visibleEdges={visibleEdges}
+          isSavingPlane={isSavingPlane}
+          errorMessage={errorMessage}
+          successMessage={successMessage}
+          onSvgClick={handleSvgClick}
+          onSvgMouseMove={handleSvgMouseMove}
+        />
+      </div>
     </section>
   );
 }
