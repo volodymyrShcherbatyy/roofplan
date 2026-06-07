@@ -7,86 +7,25 @@ import {
   generatePlaneEdges,
   hasSelfIntersection,
 } from "@/src/core/geometry";
-
-type EditorPoint = {
-  x: number;
-  y: number;
-};
-
-type EditorMode = "Idle" | "DrawingPlane" | "PlaneClosed";
-
-type ClosedPlane = {
-  points: EditorPoint[];
-  projectedAreaM2: number;
-};
-
-type SavedPlanePoint = {
-  x: number;
-  y: number;
-  order: number;
-};
-
-type SavedPlaneEdge = {
-  label: string;
-  lengthM: number;
-  order: number;
-  startPointOrder: number;
-  endPointOrder: number;
-};
-
-type SavedPlane = {
-  id: string;
-  stableId: string;
-  index: number;
-  projectedAreaM2: number;
-  realAreaM2: number;
-  slopeAngle: number;
-  points: SavedPlanePoint[];
-  edges: SavedPlaneEdge[];
-};
-
-type ProjectEditorProps = {
-  projectId: string;
-  projectName: string;
-  materialName: string;
-  savedPlanes: SavedPlane[];
-  onSavePlane: (input: {
-    projectId: string;
-    points: EditorPoint[];
-    edges: {
-      label: string;
-      startPointOrder: number;
-      endPointOrder: number;
-      lengthM: number;
-      order: number;
-    }[];
-    projectedAreaM2: number;
-  }) => Promise<void>;
-    onDeletePlane: (input: {
-    projectId: string;
-    planeId: string;
-  }) => Promise<void>;
-  onUpdatePlaneSlope: (input: {
-    projectId: string;
-    planeId: string;
-    slopeAngle: number;
-  }) => Promise<void>;
-  onCalculateEstimate: (input: {
-    projectId: string;
-  }) => Promise<void>;
-};
-
-const GRID_SIZE = 40;
-const SVG_WIDTH = 1200;
-const SVG_HEIGHT = 700;
-const METERS_PER_GRID_CELL = 1;
-
-const FIRST_POINT_HIT_RADIUS = 12;
-const SCALE_M_PER_SVG_UNIT = METERS_PER_GRID_CELL / GRID_SIZE;
-
-function svgUnitsToMeters(value: number) {
-  return (value / GRID_SIZE) * METERS_PER_GRID_CELL;
-}
+import {
+  FIRST_POINT_HIT_RADIUS,
+  SCALE_M_PER_SVG_UNIT,
+} from "./constants";
+import type {
+  ClosedPlane,
+  EditorMode,
+  EditorPoint,
+  ProjectEditorProps,
+} from "./types";
+import { isNearPoint, svgUnitsToMeters } from "./utils";
+import { ZoomPanel } from "./components/ZoomPanel";
+import { AreaSummaryPanel } from "./components/AreaSummaryPanel";
+import { EstimatePanel } from "./components/EstimatePanel";
+import { SlopePanel } from "./components/SlopePanel";
+import { EditorActionsPanel } from "./components/EditorActionsPanel";
+import { EditorStatusPanel } from "./components/EditorStatusPanel";
+import { SavedPlanesSelector } from "./components/SavedPlanesSelector";
+import { EditorCanvas } from "./components/EditorCanvas";
 
 export function ProjectEditor({
   projectId,
@@ -134,7 +73,7 @@ export function ProjectEditor({
     );
   }, [savedPlanes]);
 
-    const currentLineLength = useMemo(() => {
+  const currentLineLength = useMemo(() => {
     const lastPoint = points.at(-1);
 
     if (!lastPoint || !cursorPoint) {
@@ -415,6 +354,28 @@ export function ProjectEditor({
     setZoom(1);
   }
 
+  const selectedSavedPlaneEdgesForLabels =
+    !closedPlane && selectedSavedPlane
+      ? selectedSavedPlane.edges
+          .map((edge) => {
+            const startPoint = selectedSavedPlane.points[edge.startPointOrder];
+            const endPoint = selectedSavedPlane.points[edge.endPointOrder];
+
+            if (!startPoint || !endPoint) {
+              return null;
+            }
+
+            return {
+              label: edge.label,
+              startPoint,
+              endPoint,
+              lengthM: edge.lengthM,
+              order: edge.order,
+            };
+          })
+          .filter((edge): edge is NonNullable<typeof edge> => edge !== null)
+      : [];
+
   return (
     <section className="flex min-h-0 flex-1">
       <aside className="w-72 border-r p-4">
@@ -431,408 +392,74 @@ export function ProjectEditor({
           </p>
         </div>
 
-        <div className="mb-6 grid gap-2">
-          <button
-            type="button"
-            onClick={handleAddPlane}
-            className="rounded bg-black px-4 py-2 text-white"
-          >
-            Add plane
-          </button>
+        <EditorActionsPanel
+          isDrawingPlane={isDrawingPlane}
+          selectedSavedPlane={selectedSavedPlane}
+          isDeletingPlane={isDeletingPlane}
+          onAddPlane={handleAddPlane}
+          onCancelDrawing={handleCancelDrawing}
+          onDeleteSelectedPlane={handleDeleteSelectedPlane}
+        />
 
-          <button
-            type="button"
-            onClick={handleCancelDrawing}
-            disabled={!isDrawingPlane}
-            className="rounded border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel drawing
-          </button>
+        <SavedPlanesSelector
+          savedPlanes={savedPlanes}
+          selectedSavedPlaneId={selectedSavedPlaneId}
+          onSelectSavedPlane={handleSelectSavedPlane}
+        />
 
-          <button
-            type="button"
-            onClick={handleDeleteSelectedPlane}
-            disabled={!selectedSavedPlane || isDeletingPlane}
-            className="rounded border border-red-300 px-4 py-2 text-center text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isDeletingPlane ? "Deleting..." : "Delete selected plane"}
-          </button>
-        </div>
+        <AreaSummaryPanel
+          selectedSavedPlane={selectedSavedPlane}
+          totalProjectedAreaM2={totalProjectedAreaM2}
+          totalRealAreaM2={totalRealAreaM2}
+        />
 
-        <div className="mb-6 grid gap-2">
-          <h3 className="font-semibold">Saved planes</h3>
+        <SlopePanel
+          selectedSavedPlane={selectedSavedPlane}
+          slopeInputValue={slopeInputValue}
+          isUpdatingSlope={isUpdatingSlope}
+          onSlopeInputChange={setSlopeInputValue}
+          onUpdateSlope={handleUpdateSlope}
+        />
 
-          {savedPlanes.length === 0 ? (
-            <p className="text-sm text-gray-500">No saved planes yet.</p>
-          ) : (
-            <label className="grid gap-1 text-sm">
-              <span className="text-gray-600">Active saved plane</span>
+        <EstimatePanel
+          hasSavedPlanes={savedPlanes.length > 0}
+          isCalculatingEstimate={isCalculatingEstimate}
+          onCalculateEstimate={handleCalculateEstimate}
+        />
 
-              <select
-                value={selectedSavedPlaneId}
-                onChange={(event) => handleSelectSavedPlane(event.target.value)}
-                className="rounded border px-3 py-2"
-              >
-                <option value="">Select plane</option>
+        <ZoomPanel
+          zoom={zoom}
+          onZoomIn={handleZoomIn}
+          onZoomOut={handleZoomOut}
+          onResetZoom={handleResetZoom}
+        />
 
-                {savedPlanes.map((plane) => (
-                  <option key={plane.id} value={plane.id}>
-                    Plane {plane.index} — {plane.realAreaM2.toFixed(3)} m²
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
-          <h3 className="font-semibold">Area summary</h3>
-
-          <p>
-            Active projected area:{" "}
-            {selectedSavedPlane
-              ? `${selectedSavedPlane.projectedAreaM2.toFixed(3)} m²`
-              : "—"}
-          </p>
-
-          <p>
-            Active real area:{" "}
-            {selectedSavedPlane
-              ? `${selectedSavedPlane.realAreaM2.toFixed(3)} m²`
-              : "—"}
-          </p>
-
-          <p>Total projected area: {totalProjectedAreaM2.toFixed(3)} m²</p>
-          <p>Total real area: {totalRealAreaM2.toFixed(3)} m²</p>
-          <p className="text-xs text-gray-500">
-            Real area currently equals projected area until slope angle editing is added.
-          </p>
-        </div>
-
-        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
-          <h3 className="font-semibold">Slope</h3>
-
-          <label className="grid gap-1">
-            <span className="text-gray-600">Active plane slope angle, °</span>
-            <input
-              type="number"
-              min={0}
-              max={85}
-              step={0.1}
-              value={slopeInputValue}
-              onChange={(event) => setSlopeInputValue(event.target.value)}
-              disabled={!selectedSavedPlane || isUpdatingSlope}
-              className="rounded border px-3 py-2 disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="0"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleUpdateSlope}
-            disabled={!selectedSavedPlane || isUpdatingSlope}
-            className="rounded border px-4 py-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isUpdatingSlope ? "Updating..." : "Update slope"}
-          </button>
-
-          <p className="text-xs text-gray-500">
-            Allowed range: 0°–85°. 90° is not allowed.
-          </p>
-        </div>
-
-        <div className="mb-6 grid gap-2 rounded border p-3 text-sm">
-          <h3 className="font-semibold">Estimate</h3>
-
-          <button
-            type="button"
-            onClick={handleCalculateEstimate}
-            disabled={isCalculatingEstimate || savedPlanes.length === 0}
-            className="rounded bg-black px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isCalculatingEstimate ? "Calculating..." : "Calculate estimate"}
-          </button>
-
-          <p className="text-xs text-gray-500">
-            Creates one basic row for the main roof material using total real area.
-          </p>
-        </div>
-
-        <div className="mb-6 grid gap-2">
-          <h3 className="font-semibold">Zoom</h3>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              className="rounded border px-3 py-1"
-            >
-              -
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              className="rounded border px-3 py-1"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              className="rounded border px-3 py-1"
-            >
-              +
-            </button>
-          </div>
-
-          <p className="text-xs text-gray-500">
-            Zoom changes only visual size. Scale remains 1 grid cell = 1 m.
-          </p>
-        </div>
-
-        <div className="grid gap-2 rounded border p-3 text-sm">
-          <p>
-            Mode:{" "}
-            <span className="font-medium">
-              {editorMode}
-            </span>
-          </p>
-
-          <p>Points: {points.length}</p>
-
-          <p>
-            {closedPlane ? "Final edges" : "Preview edges"}: {visibleEdges.length}
-          </p>
-
-          <p>
-            Current line:{" "}
-            {currentLineLength === null
-              ? "—"
-              : `${currentLineLength.toFixed(3)} m`}
-          </p>
-
-          {closedPlane ? (
-            <p>
-              Projected area: {closedPlane.projectedAreaM2.toFixed(3)} m²
-            </p>
-          ) : null}
-
-          
-        </div>
+        <EditorStatusPanel
+          editorMode={editorMode}
+          pointsCount={points.length}
+          visibleEdgesCount={visibleEdges.length}
+          currentLineLength={currentLineLength}
+          closedPlane={closedPlane}
+        />
       </aside>
 
-      <div className="relative min-w-0 flex-1 overflow-auto bg-gray-100 p-6">
-        {isSavingPlane || errorMessage || successMessage ? (
-          <div className="pointer-events-none absolute left-9 top-9 z-20 grid max-w-sm gap-2">
-            {isSavingPlane ? (
-              <p className="rounded border bg-white px-3 py-2 text-sm text-gray-700 shadow">
-                Saving plane...
-              </p>
-            ) : null}
-
-            {errorMessage ? (
-              <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 shadow">
-                {errorMessage}
-              </p>
-            ) : null}
-
-            {successMessage ? (
-              <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700 shadow">
-                {successMessage}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div
-          className="origin-top-left rounded border bg-white"
-
-          style={{
-            width: SVG_WIDTH * zoom,
-            height: SVG_HEIGHT * zoom,
-          }}
-        >
-          <svg
-            width={SVG_WIDTH}
-            height={SVG_HEIGHT}
-            viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
-            onClick={handleSvgClick}
-            onMouseMove={handleSvgMouseMove}
-            className="block"
-            style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: "top left",
-            }}
-          >
-            <ScaleGrid />
-
-            {closedPlane ? (
-              <polygon
-                points={closedPlane.points
-                  .map((point) => `${point.x},${point.y}`)
-                  .join(" ")}
-                fill="rgba(0, 0, 0, 0.08)"
-                stroke="black"
-                strokeWidth={2}
-              />
-            ) : null}
-
-            {!closedPlane && selectedSavedPlane ? (
-              <polygon
-                points={selectedSavedPlane.points
-                  .map((point) => `${point.x},${point.y}`)
-                  .join(" ")}
-                fill="rgba(0, 0, 0, 0.08)"
-                stroke="black"
-                strokeWidth={2}
-              />
-            ) : null}
-
-            {points.length >= 2 ? (
-              <polyline
-                points={points.map((point) => `${point.x},${point.y}`).join(" ")}
-                fill="none"
-                stroke="black"
-                strokeWidth={2}
-              />
-            ) : null}
-
-            {isDrawingPlane && points.length > 0 && cursorPoint ? (
-              <line
-                x1={points.at(-1)?.x}
-                y1={points.at(-1)?.y}
-                x2={cursorPoint.x}
-                y2={cursorPoint.y}
-                stroke="black"
-                strokeDasharray="6 6"
-                strokeWidth={2}
-              />
-            ) : null}
-
-            {isDrawingPlane && points.length > 0 && cursorPoint && currentLineLength !== null ? (
-              <text
-                x={cursorPoint.x + 10}
-                y={cursorPoint.y - 10}
-                fontSize={14}
-                fill="black"
-              >
-                {currentLineLength.toFixed(3)} m
-              </text>
-            ) : null}
-
-            {!closedPlane && selectedSavedPlane
-              ? selectedSavedPlane.edges.map((edge) => {
-                  const startPoint = selectedSavedPlane.points[edge.startPointOrder];
-                  const endPoint = selectedSavedPlane.points[edge.endPointOrder];
-
-                  if (!startPoint || !endPoint) {
-                    return null;
-                  }
-
-                  const midX = (startPoint.x + endPoint.x) / 2;
-                  const midY = (startPoint.y + endPoint.y) / 2;
-
-                  return (
-                    <g key={`${selectedSavedPlane.id}-${edge.label}-${edge.order}`}>
-                      <text
-                        x={midX}
-                        y={midY - 8}
-                        fontSize={13}
-                        fill="black"
-                        textAnchor="middle"
-                      >
-                        {edge.label}: {edge.lengthM.toFixed(3)} m
-                      </text>
-                    </g>
-                  );
-                })
-              : null}
-
-            {visibleEdges.map((edge) => {
-              const midX = (edge.startPoint.x + edge.endPoint.x) / 2;
-              const midY = (edge.startPoint.y + edge.endPoint.y) / 2;
-
-              return (
-                <g key={`${edge.label}-${edge.order}`}>
-                  <text
-                    x={midX}
-                    y={midY - 8}
-                    fontSize={13}
-                    fill="black"
-                    textAnchor="middle"
-                  >
-                    {edge.label}: {edge.lengthM.toFixed(3)} m
-                  </text>
-                </g>
-              );
-            })}
-
-            {points.map((point, index) => (
-              <g key={`${point.x}-${point.y}-${index}`}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r={6}
-                  fill="black"
-                />
-
-                <text
-                  x={point.x + 8}
-                  y={point.y - 8}
-                  fontSize={12}
-                  fill="black"
-                >
-                  {index + 1}
-                </text>
-              </g>
-            ))}
-          </svg>
-        </div>
-      </div>
+      <EditorCanvas
+        zoom={zoom}
+        closedPlane={closedPlane}
+        selectedSavedPlane={selectedSavedPlane}
+        points={points}
+        cursorPoint={cursorPoint}
+        isDrawingPlane={isDrawingPlane}
+        currentLineLength={currentLineLength}
+        selectedSavedPlaneEdgesForLabels={selectedSavedPlaneEdgesForLabels}
+        visibleEdges={visibleEdges}
+        isSavingPlane={isSavingPlane}
+        errorMessage={errorMessage}
+        successMessage={successMessage}
+        onSvgClick={handleSvgClick}
+        onSvgMouseMove={handleSvgMouseMove}
+      />
     </section>
-  );
-}
-
-function ScaleGrid() {
-  const verticalLines = [];
-
-  for (let x = 0; x <= SVG_WIDTH; x += GRID_SIZE) {
-    verticalLines.push(
-      <line
-        key={`vertical-${x}`}
-        x1={x}
-        y1={0}
-        x2={x}
-        y2={SVG_HEIGHT}
-        stroke="#e5e7eb"
-        strokeWidth={1}
-      />
-    );
-  }
-
-  const horizontalLines = [];
-
-  for (let y = 0; y <= SVG_HEIGHT; y += GRID_SIZE) {
-    horizontalLines.push(
-      <line
-        key={`horizontal-${y}`}
-        x1={0}
-        y1={y}
-        x2={SVG_WIDTH}
-        y2={y}
-        stroke="#e5e7eb"
-        strokeWidth={1}
-      />
-    );
-  }
-
-  return (
-    <g>
-      {verticalLines}
-      {horizontalLines}
-    </g>
   );
 }
 
@@ -858,12 +485,4 @@ function getSvgPoint(event: React.MouseEvent<SVGSVGElement>): EditorPoint {
     x: svgPoint.x,
     y: svgPoint.y,
   };
-}
-
-function isNearPoint(
-  point: EditorPoint,
-  targetPoint: EditorPoint,
-  radius: number
-) {
-  return calculateDistance(point, targetPoint) <= radius;
 }
