@@ -96,9 +96,8 @@ export default async function NewMaterialPage() {
             <span>Price optional</span>
             <input
               name="priceValue"
-              type="number"
-              min="0"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               className="rounded border px-3 py-2"
               placeholder="Empty"
             />

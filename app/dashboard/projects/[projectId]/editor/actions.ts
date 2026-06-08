@@ -60,7 +60,7 @@ export async function savePlane(input: SavePlaneInput) {
     throw new Error("Projected area must be greater than 0.");
   }
 
-  await prisma.$transaction(async (tx) => {
+  const savedPlane = await prisma.$transaction(async (tx) => {
     const lastPlane = await tx.roofPlane.findFirst({
       where: {
         projectId: project.id,
@@ -117,9 +117,14 @@ export async function savePlane(input: SavePlaneInput) {
         });
       })
     );
+    return roofPlane;
   });
 
   revalidatePath(`/dashboard/projects/${project.id}/editor`);
+  
+  return {
+    planeId: savedPlane.id,
+  };
 }
 
 export async function deletePlane(input: {

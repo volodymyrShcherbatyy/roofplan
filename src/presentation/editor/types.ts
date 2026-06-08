@@ -51,7 +51,9 @@ export type ProjectEditorProps = {
       order: number;
     }[];
     projectedAreaM2: number;
-  }) => Promise<void>;
+  }) => Promise<{
+    planeId: string;
+  }>;
   onDeletePlane: (input: {
     projectId: string;
     planeId: string;

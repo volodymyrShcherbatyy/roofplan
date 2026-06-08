@@ -217,7 +217,7 @@ export function ProjectEditor({
     setIsSavingPlane(true);
 
     try {
-      await onSavePlane({
+      const savedPlane = await onSavePlane({
         projectId,
         points: planePoints,
         edges: finalPlaneEdges.map((edge) => ({
@@ -230,6 +230,11 @@ export function ProjectEditor({
         projectedAreaM2,
       });
 
+      setSelectedSavedPlaneId(savedPlane.planeId);
+      setPoints([]);
+      setClosedPlane(null);
+      setEditorMode("Idle");
+      setSlopeDraftValue(null);
       setSuccessMessage("Plane saved.");
     } catch (error) {
       setErrorMessage(

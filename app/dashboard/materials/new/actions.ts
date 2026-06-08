@@ -1,6 +1,7 @@
 "use server";
 
 import { MaterialType } from "@prisma/client";
+import { Decimal } from "@prisma/client/runtime/library";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/src/infrastructure/auth/options";
@@ -18,13 +19,18 @@ function parseOptionalDecimal(value: FormDataEntryValue | null) {
   }
 
   const normalizedValue = rawValue.replace(",", ".");
-  const parsedValue = Number(normalizedValue);
 
-  if (!Number.isFinite(parsedValue) || parsedValue < 0) {
-    throw new Error("Price must be a positive number or empty.");
+  try {
+    const decimalValue = new Decimal(normalizedValue);
+
+    if (decimalValue.isNegative()) {
+      throw new Error("Price must be a non-negative number or empty.");
+    }
+
+    return decimalValue;
+  } catch {
+    throw new Error("Price must be a non-negative number or empty.");
   }
-
-  return parsedValue;
 }
 
 function parsePositiveNumber(value: FormDataEntryValue | null, fieldName: string) {
